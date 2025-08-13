@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cubo de Rubik 3D</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: 'Inter', sans-serif; display: flex; flex-direction: column; align-items: center; background: #1a202c; color: #e2e8f0; }
+    canvas { display: block; width: 100%; height: calc(100vh - 180px); max-width: 800px; background: #2d3748; border-radius: 1rem; box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+    .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin: 1.5rem 0 1rem; max-width: 90%; }
+    .btn { padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; color: white; cursor: pointer; border: none; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-blue { background: #3b82f6; } .btn-blue:hover { background: #2563eb; }
+    .btn-purple { background: #9333ea; } .btn-purple:hover { background: #7e22ce; }
+    .btn-green { background: #22c55e; } .btn-green:hover { background: #16a34a; }
+    .btn-red { background: #ef4444; } .btn-red:hover { background: #dc2626; }
+    .btn-gray { background: #64748b; } .btn-gray:hover { background: #475569; }
+  </style>
+</head>
+<body>
+  <h1 class="text-4xl font-extrabold mt-8 mb-6">Cubo de Rubik 3D Interactivo</h1>
+  <canvas id="rubiksCubeCanvas"></canvas>
+  <div class="controls">
+    <button class="btn btn-blue" onclick="rotateFace('y',1,1)">U</button>
+    <button class="btn btn-purple" onclick="rotateFace('y',1,-1)">U'</button>
+    <button class="btn btn-green" onclick="rotateFace('x',1,1)">R</button>
+    <button class="btn btn-red" onclick="rotateFace('x',1,-1)">R'</button>
+    <button class="btn btn-blue" onclick="rotateFace('z',1,1)">F</button>
+    <button class="btn btn-purple" onclick="rotateFace('z',1,-1)">F'</button>
+    <button class="btn btn-gray" onclick="resetCube()">Resetear</button>
+    <button class="btn btn-green" onclick="scrambleCube()">Mezclar</button>
+  </div>
+  <script>
+    let scene, camera, renderer, cubies = [], CUBIE_SIZE = 1, GAP = 0.05, ROTATION_SPEED = 0.05, isAnimating = false;
+    const faceColors = { R:0xef4444, L:0xf97316, U:0xfacc15, D:0x22c55e, F:0x3b82f6, B:0x9333ea, G:0x2d3748 };
+
+    function init() {
+      const canvas = document.getElementById('rubiksCubeCanvas');
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(75, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+      camera.position.set(0,0,5);
+      renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+      renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+      scene.add(new THREE.AmbientLight(0xffffff,0.7));
+      let dirLight = new THREE.DirectionalLight(0xffffff,0.5); dirLight.position.set(5,5,5); scene.add(dirLight);
+      createRubiksCube();
+      setupCameraControls();
+      animate();
+    }
+
+    function createRubiksCube() {
+      cubies.forEach(c => scene.remove(c)); cubies=[];
+      for (let x=-1; x<=1; x++) for (let y=-1; y<=1; y++) for (let z=-1; z<=1; z++) {
+        const m = [
+          new THREE.MeshStandardMaterial({color:(x===1)?faceColors.R:faceColors.G}),
+          new THREE.MeshStandardMaterial({color:(x===-1)?faceColors.L:faceColors.G}),
+          new THREE.MeshStandardMaterial({color:(y===1)?faceColors.U:faceColors.G}),
+          new THREE.MeshStandardMaterial({color:(y===-1)?faceColors.D:faceColors.G}),
+          new THREE.MeshStandardMaterial({color:(z===1)?faceColors.F:faceColors.G}),
+          new THREE.MeshStandardMaterial({color:(z===-1)?faceColors.B:faceColors.G})
+        ];
+        let cube = new THREE.Mesh(new THREE.BoxGeometry(CUBIE_SIZE, CUBIE_SIZE, CUBIE_SIZE), m);
+        cube.position.set(x*(CUBIE_SIZE+GAP), y*(CUBIE_SIZE+GAP), z*(CUBIE_SIZE+GAP));
+        scene.add(cube); cubies.push(cube);
+      }
+    }
+
+    let isMouseDown=false, prevX, prevY;
+    function setupCameraControls() {
+      const canvas = document.getElementById('rubiksCubeCanvas');
+      canvas.addEventListener('mousedown',e=>{isMouseDown=true; prevX=e.clientX; prevY=e.clientY;});
+      canvas.addEventListener('mouseup',()=>isMouseDown=false);
+      canvas.addEventListener('mousemove',e=>{
+        if(!isMouseDown) return;
+        let dx=e.clientX-prevX, dy=e.clientY-prevY, sp=0.005;
+        camera.rotation.y += dx*sp;
+        camera.rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, camera.rotation.x+dy*sp));
+        prevX=e.clientX; prevY=e.clientY;
+      });
+      canvas.addEventListener('touchstart',e=>{isMouseDown=true; prevX=e.touches[0].clientX; prevY=e.touches[0].clientY; e.preventDefault();});
+      canvas.addEventListener('touchend',()=>isMouseDown=false);
+      canvas.addEventListener('touchmove',e=>{
+        if(!isMouseDown) return; e.preventDefault();
+        let dx=e.touches[0].clientX-prevX, dy=e.touches[0].clientY-prevY, sp=0.005;
+        camera.rotation.y += dx*sp;
+        camera.rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, camera.rotation.x+dy*sp));
+        prevX=e.touches[0].clientX; prevY=e.touches[0].clientY;
+      });
+    }
+
+    function animate(){ requestAnimationFrame(animate); renderer.render(scene,camera); }
+    window.addEventListener('resize',()=>{
+      const canvas=document.getElementById('rubiksCubeCanvas');
+      camera.aspect=canvas.clientWidth/canvas.clientHeight; camera.updateProjectionMatrix();
+      renderer.setSize(canvas.clientWidth,canvas.clientHeight);
+    });
+
+    async function rotateFace(axis, layerIndex, direction) {
+      if(isAnimating) return; isAnimating=true;
+      const targetRotation=Math.PI/2*direction; let current=0;
+      const group=new THREE.Group(), layer=cubies.filter(c=>{
+        if(axis==='x') return Math.abs(c.position.x - layerIndex*(CUBIE_SIZE+GAP))<0.01;
+        if(axis==='y') return Math.abs(c.position.y - layerIndex*(CUBIE_SIZE+GAP))<0.01;
+        if(axis==='z') return Math.abs(c.position.z - layerIndex*(CUBIE_SIZE+GAP))<0.01;
+      });
+      layer.forEach(c=>{scene.remove(c); group.add(c);}); scene.add(group);
+      return new Promise(resolve=>{
+        function rot(){
+          if(Math.abs(current)<Math.abs(targetRotation)){
+            let step=ROTATION_SPEED*direction;
+            if(Math.abs(current+step)>Math.abs(targetRotation)){ group.rotation[axis]+=targetRotation-current; current=targetRotation; }
+            else { group.rotation[axis]+=step; current+=step; }
+            requestAnimationFrame(rot);
+          } else {
+            group.updateMatrixWorld(true);
+            group.children.forEach(c=>{
+              c.applyMatrix4(group.matrixWorld);
+              c.position.setFromMatrixPosition(c.matrix);
+              c.rotation.setFromRotationMatrix(new THREE.Matrix4().extractRotation(c.matrix));
+              scene.add(c);
+            });
+            scene.remove(group); isAnimating=false; resolve();
+          }
+        }
+        rot();
+      });
+    }
+
+    function resetCube(){ if(!isAnimating) createRubiksCube(); }
+    async function scrambleCube(){
+      if(isAnimating) return;
+      const moves=[()=>rotateFace('y',1,1),()=>rotateFace('y',1,-1),()=>rotateFace('x',1,1),()=>rotateFace('x',1,-1),()=>rotateFace('z',1,1),()=>rotateFace('z',1,-1)];
+      for(let i=0;i<20;i++){ await moves[Math.floor(Math.random()*moves.length)](); }
+    }
+    window.onload=init;
+  </script>
+</body>
+</html>
